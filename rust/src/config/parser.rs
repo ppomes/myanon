@@ -137,7 +137,10 @@ impl Parser {
                     let name = self.expect_ident()?;
                     let line = self.lexer.line;
                     self.check_duplicate_table(config, &name, line)?;
-                    let compiled = regex::Regex::new(&name).map_err(|e| {
+                    // Like the C version, the backticks are part of the pattern:
+                    // it is matched against the back-quoted table name, so it
+                    // has to match the whole name, not a part of it.
+                    let compiled = regex::Regex::new(&format!("`{}`", name)).map_err(|e| {
                         format!(
                             "Config parsing error at line {}: Unable to compile regex '{}': {}",
                             line, name, e

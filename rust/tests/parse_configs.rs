@@ -104,9 +104,13 @@ fn test_regex_table() {
     assert!(config.tables[0].regex.is_some());
     assert_eq!(config.tables[0].name, "(prod|test)players");
     let re = config.tables[0].regex.as_ref().unwrap();
-    assert!(re.is_match("prodplayers"));
-    assert!(re.is_match("testplayers"));
-    assert!(!re.is_match("devplayers"));
+    // The pattern includes the backticks and is matched against the
+    // back-quoted table name, so it has to match the whole name
+    assert!(re.is_match("`prodplayers`"));
+    assert!(re.is_match("`testplayers`"));
+    assert!(!re.is_match("`devplayers`"));
+    assert!(!re.is_match("`prodplayers_archive`"));
+    assert!(!re.is_match("`old_prodplayers`"));
 }
 
 #[test]
