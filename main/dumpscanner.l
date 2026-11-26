@@ -87,9 +87,25 @@ static void set_working_table() {
 
   currenttableconfig=NULL;
 
+  /* Table name without its backticks, for regex entries */
+  char barename[IDENT_SIZE];
+  size_t barelen=strlen(currenttable);
+  regmatch_t match;
+
+  memset(barename,0,sizeof(barename));
+  if (barelen > 0 && currenttable[0] == '`') {
+    barelen--;
+    memcpy(barename,currenttable+1,barelen);
+    if (barelen > 0 && barename[barelen-1] == '`') {
+      barename[--barelen]=0;
+    }
+  }
+
   for (walker=infos;walker!=NULL; walker=walker->hh.next) {
     if (walker->reg_table) {
-      if (regexec(walker->reg_table, currenttable, 0, NULL, 0) == 0) {
+      /* A regex has to match the whole table name, not a part of it */
+      if (regexec(walker->reg_table, barename, 1, &match, 0) == 0 &&
+          match.rm_so == 0 && (size_t)match.rm_eo == barelen) {
         bfound=true;
         break;
       }

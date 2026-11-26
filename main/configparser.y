@@ -171,16 +171,14 @@ singletable:
                      currenttableconfig->reg_table=mymalloc(sizeof(regex_t));
                      memset(currenttableconfig->reg_table,0,sizeof(regex_t));
                      mystrcpy(currenttableconfig->key,$2,sizeof(currenttableconfig->key));
-                     /* The pattern is matched against the back-quoted table name and
-                        has to match the whole name: keep the backticks, and group the
-                        pattern so that a top-level alternation (`a|b`) stays inside
-                        them instead of meaning "starts with a" or "ends with b" */
-                     char reg_pattern[IDENT_SIZE + 4];
+                     /* Compile the pattern without its backticks: the dump scanner
+                        requires the match to span the whole table name, so a
+                        top-level alternation (`a|b`) cannot match a part of a name */
+                     char reg_pattern[IDENT_SIZE];
                      size_t keylen=strlen(currenttableconfig->key);
+                     memset(reg_pattern,0,sizeof(reg_pattern));
                      if (keylen >= 2) {
-                        snprintf(reg_pattern, sizeof(reg_pattern), "`(%.*s)`", (int)(keylen - 2), currenttableconfig->key + 1);
-                     } else {
-                        mystrcpy(reg_pattern, currenttableconfig->key, sizeof(reg_pattern));
+                        memcpy(reg_pattern, currenttableconfig->key + 1, keylen - 2);
                      }
                      reg_ret=regcomp(currenttableconfig->reg_table, reg_pattern, REG_EXTENDED);
                      if (reg_ret) {
