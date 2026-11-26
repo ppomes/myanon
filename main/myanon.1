@@ -108,6 +108,19 @@ regex \(ga(prod|test)players\(ga = {
 }
 .fi
 .RE
+.PP
+A regular expression has to match the whole table name, because the
+backticks are part of both the pattern and the name:
+.B regex \(ganode_\(ga
+only matches a table named
+.BR node_ ,
+while
+.B regex \(ganode_.*\(ga
+matches every table whose name starts with
+.BR node_ .
+.PP
+When several entries match a table, the first one in the configuration
+file is used.
 .SH ANONYMIZATION RULES
 The following anonymization rules are available.
 An optional

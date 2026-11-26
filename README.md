@@ -105,6 +105,8 @@ A self-documented sample config is provided in [`main/myanon-sample.conf`](main/
 
 When several entries match a table, the first one in the config file is used.
 
+A regex has to match the whole table name, because the backticks are part of both the pattern and the name: `` regex `node_` `` only matches a table named `node_`, while `` regex `node_.*` `` matches every table whose name starts with `node_`.
+
 ### Truncating unknown tables
 
 By default, a table the config does not mention is copied unchanged. With `default = 'truncate'`, the data of such a table is removed instead (its `CREATE TABLE` is kept), and a warning naming it is written to stderr. Tables that are safe to copy as they are must then be listed with `keep`:
