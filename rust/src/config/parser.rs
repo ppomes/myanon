@@ -68,6 +68,7 @@ impl Parser {
                 Token::Eof => break,
                 Token::Secret => self.parse_secret(&mut config)?,
                 Token::Stats => self.parse_stats(&mut config)?,
+                Token::Default => self.parse_default(&mut config)?,
                 Token::PyPath => self.parse_pypath(&mut config)?,
                 Token::PyScript => self.parse_pyscript(&mut config)?,
                 Token::Tables => self.parse_tables(&mut config)?,
@@ -95,6 +96,23 @@ impl Parser {
         Ok(())
     }
 
+    fn parse_default(&mut self, config: &mut Config) -> Result<(), String> {
+        self.expect_eq()?;
+        let line = self.lexer.line;
+        let value = self.expect_string()?;
+        config.default_action = match value.as_str() {
+            "truncate" => TableAction::Truncate,
+            "keep" => TableAction::Keep,
+            _ => {
+                return Err(format!(
+                    "Error: default must be 'keep' or 'truncate' at line {}",
+                    line
+                ))
+            }
+        };
+        Ok(())
+    }
+
     fn parse_pypath(&mut self, config: &mut Config) -> Result<(), String> {
         self.expect_eq()?;
         config.pypath = self.expect_string()?;
@@ -119,7 +137,11 @@ impl Parser {
                     let name = self.expect_ident()?;
                     let line = self.lexer.line;
                     self.check_duplicate_table(config, &name, line)?;
-                    let compiled = regex::Regex::new(&name).map_err(|e| {
+                    // Like the C version, the backticks are part of the pattern:
+                    // it is matched against the back-quoted table name, so it
+                    // has to match the whole name, not a part of it. The group
+                    // keeps a top-level alternation (`a|b`) inside the backticks.
+                    let compiled = regex::Regex::new(&format!("`(?:{})`", name)).map_err(|e| {
                         format!(
                             "Config parsing error at line {}: Unable to compile regex '{}': {}",
                             line, name, e
@@ -171,6 +193,12 @@ impl Parser {
                 action: TableAction::Truncate,
                 fields: Vec::new(),
             }),
+            Token::Keep => Ok(AnonTable {
+                name: name.to_string(),
+                regex,
+                action: TableAction::Keep,
+                fields: Vec::new(),
+            }),
             Token::LBrace => {
                 let fields = self.parse_field_list(name)?;
                 Ok(AnonTable {
@@ -180,7 +208,7 @@ impl Parser {
                     fields,
                 })
             }
-            _ => Err(self.error(&format!("expected 'truncate' or '{{', got {}", tok))),
+            _ => Err(self.error(&format!("expected 'truncate', 'keep' or '{{', got {}", tok))),
         }
     }
 

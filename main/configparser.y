@@ -81,7 +81,7 @@ static bool is_valid_json_path(const char *path);
 /* 
  * Flex tokens
  */
-%token SECRET STATS TABLES YES NO FIXEDNULL FIXED FIXEDQUOTED FIXEDUNQUOTED TEXTHASH EMAILHASH INTHASH TRUNCATE KEY APPENDKEY PREPENDKEY APPENDINDEX PREPENDINDEX EQ LEFT RIGHT PYPATH PYSCRIPT PYDEF JSON PATH SEPARATEDBY SUBSTRING REGEX
+%token SECRET STATS TABLES YES NO FIXEDNULL FIXED FIXEDQUOTED FIXEDUNQUOTED TEXTHASH EMAILHASH INTHASH TRUNCATE KEEP DEFAULT KEY APPENDKEY PREPENDKEY APPENDINDEX PREPENDINDEX EQ LEFT RIGHT PYPATH PYSCRIPT PYDEF JSON PATH SEPARATEDBY SUBSTRING REGEX
 %token <strval> STRING IDENTIFIER
 %token <shortval> LENGTH
 
@@ -95,6 +95,7 @@ directives: directive |
 directive:
   secretline   |
   statsline    |
+  defaultline  |
   pypathline   |
   pyscriptline |
   tableline
@@ -136,6 +137,20 @@ statsline:
   STATS EQ YES { stats=true; } |
   STATS EQ NO  { stats=false;}
 
+defaultline:
+  DEFAULT EQ STRING {
+                     char value[CONFIG_SIZE];
+                     remove_quote(value,$3,sizeof(value));
+                     if (strcmp(value,"truncate") == 0) {
+                        default_action=ACTION_TRUNCATE;
+                     } else if (strcmp(value,"keep") == 0) {
+                        default_action=ACTION_KEEP;
+                     } else {
+                        fprintf(stderr, "Error: default must be 'keep' or 'truncate' at line %d\n", config_line_nb);
+                        exit(EXIT_FAILURE);
+                     }
+                    }
+
 tableline:
   TABLES EQ LEFT tableslist RIGHT
 
@@ -156,7 +171,16 @@ singletable:
                      currenttableconfig->reg_table=mymalloc(sizeof(regex_t));
                      memset(currenttableconfig->reg_table,0,sizeof(regex_t));
                      mystrcpy(currenttableconfig->key,$2,sizeof(currenttableconfig->key));
-                     reg_ret=regcomp(currenttableconfig->reg_table, currenttableconfig->key, REG_EXTENDED);
+                     /* Compile the pattern without its backticks: the dump scanner
+                        requires the match to span the whole table name, so a
+                        top-level alternation (`a|b`) cannot match a part of a name */
+                     char reg_pattern[IDENT_SIZE];
+                     size_t keylen=strlen(currenttableconfig->key);
+                     memset(reg_pattern,0,sizeof(reg_pattern));
+                     if (keylen >= 2) {
+                        memcpy(reg_pattern, currenttableconfig->key + 1, keylen - 2);
+                     }
+                     reg_ret=regcomp(currenttableconfig->reg_table, reg_pattern, REG_EXTENDED);
                      if (reg_ret) {
                         regerror(reg_ret, currenttableconfig->reg_table, reg_msg, sizeof(reg_msg));
                         fprintf(stderr, "Unable to compile regex '%s' at line %d: %s\n", currenttableconfig->key, config_line_nb, reg_msg);
@@ -165,6 +189,16 @@ singletable:
                    } tableaction
 tableaction: TRUNCATE {
                   currenttableconfig->action=ACTION_TRUNCATE;
+                  anon_table_st *dup = NULL;
+                  HASH_FIND_STR(infos, currenttableconfig->key, dup);
+                  if (dup) {
+                      fprintf(stderr, "Error: table %s is defined more than once in config file at line %d\n", currenttableconfig->key, config_line_nb);
+                      exit(EXIT_FAILURE);
+                  }
+                  HASH_ADD_STR(infos, key, currenttableconfig);
+               } |
+             KEEP {
+                  currenttableconfig->action=ACTION_KEEP;
                   anon_table_st *dup = NULL;
                   HASH_FIND_STR(infos, currenttableconfig->key, dup);
                   if (dup) {
