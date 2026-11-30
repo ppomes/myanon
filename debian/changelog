@@ -1,3 +1,19 @@
+myanon (0.8.9-1) unstable; urgency=medium
+
+  * New upstream release
+  * New features:
+    - Add the 'keep' table rule and the 'default' directive: with
+      default = 'truncate', the tables the configuration file does not
+      mention are truncated and reported on stderr (#71)
+  * Bug fixes:
+    - A table regex with an alternation without parentheses no longer
+      matches a part of a table name
+    - A quote in a table or column name no longer hides the end of a
+      truncated INSERT statement
+  * Document that a table regex has to match the whole table name
+
+ -- Pierre POMES <pierre.pomes@gmail.com>  Mon, 30 Nov 2026 11:32:17 -0500
+
 myanon (0.8.8-1) unstable; urgency=medium
 
   * New upstream release
