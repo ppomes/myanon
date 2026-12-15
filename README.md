@@ -78,13 +78,14 @@ See [Docker details](#docker-build--run) below for Apple Silicon notes and more.
 
 ### Building from source (C)
 
-Requirements: autoconf, automake, make, a C compiler (gcc or clang), flex, bison. Optional: python3-dev, libssl-dev (for `--with-openssl`).
+Requirements: autoconf, automake, make, a C compiler (gcc or clang), flex, bison. Optional: python3-dev, libssl-dev (for `--with-openssl`), uthash-dev (for `--with-system-uthash`).
 
 ```
 ./autogen.sh
 ./configure                     # Minimal build (includes JSON support)
 ./configure --with-python       # With optional Python support
 ./configure --with-openssl      # Use OpenSSL for hardware-accelerated HMAC-SHA256
+./configure --with-system-uthash # Use the system uthash.h instead of the bundled copy
 make
 make install
 ```
@@ -264,6 +265,7 @@ docker run -it --rm --platform linux/amd64 -v ${PWD}:/app myanon sh -c '/bin/mya
 - bison
 - python (optional)
 - libssl-dev / openssl-devel (optional, for `--with-openssl`)
+- uthash-dev / uthash-devel (optional, for `--with-system-uthash`; a copy of uthash is bundled)
 
 Example on a Fedora system:
 
@@ -312,6 +314,7 @@ export LDFLAGS=-L/opt/homebrew/lib
 ./configure                             # Minimal build (includes JSON support)
 ./configure --with-python               # With optional python support
 ./configure --with-openssl              # Use OpenSSL for hardware-accelerated HMAC-SHA256
+./configure --with-system-uthash        # Use the system uthash.h instead of the bundled copy
 make
 make install
 ```

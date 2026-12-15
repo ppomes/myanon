@@ -20,9 +20,9 @@ AM_LFLAGS = -8
 
 # include flags and linking
 if USE_OPENSSL
-myanon_CFLAGS = -I$(top_srcdir)/uthash $(OPENSSL_CFLAGS) $(PYTHON_INCLUDE)
+myanon_CFLAGS = $(UTHASH_CFLAGS) $(OPENSSL_CFLAGS) $(PYTHON_INCLUDE)
 myanon_LDADD = $(LIBLEX) $(OPENSSL_LIBS) $(PYTHON_LIBS)
 else
-myanon_CFLAGS = -I$(top_srcdir)/uthash -I$(top_srcdir)/hmac $(PYTHON_INCLUDE)
+myanon_CFLAGS = $(UTHASH_CFLAGS) -I$(top_srcdir)/hmac $(PYTHON_INCLUDE)
 myanon_LDADD = $(LIBLEX) $(top_builddir)/hmac/libhmac.a $(PYTHON_LIBS)
 endif
