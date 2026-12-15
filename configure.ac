@@ -52,7 +52,12 @@ if test "$with_system_uthash" = "no"; then
 else
     UTHASH_CFLAGS=""
     if test "$with_system_uthash" != "yes"; then
-        UTHASH_CFLAGS="-I$with_system_uthash/include"
+        # make runs in subdirectories: the include path has to be absolute
+        uthash_incdir=`cd "$with_system_uthash/include" 2>/dev/null && pwd`
+        if test -z "$uthash_incdir"; then
+            AC_MSG_ERROR([$with_system_uthash/include is not a directory])
+        fi
+        UTHASH_CFLAGS="-I$uthash_incdir"
     fi
     save_CPPFLAGS="$CPPFLAGS"
     CPPFLAGS="$CPPFLAGS $UTHASH_CFLAGS"
