@@ -41,6 +41,27 @@ if test "$with_openssl" != "no"; then
 fi
 AM_CONDITIONAL([USE_OPENSSL], [test "$with_openssl" != "no"])
 
+AC_ARG_WITH([system-uthash],
+            [AS_HELP_STRING([--with-system-uthash@<:@=DIR@:>@],
+                            [use the uthash.h header installed on the system instead of the bundled copy, optionally specify install prefix])],
+            [with_system_uthash=$withval],
+            [with_system_uthash="no"])
+
+if test "$with_system_uthash" = "no"; then
+    UTHASH_CFLAGS='-I$(top_srcdir)/uthash'
+else
+    UTHASH_CFLAGS=""
+    if test "$with_system_uthash" != "yes"; then
+        UTHASH_CFLAGS="-I$with_system_uthash/include"
+    fi
+    save_CPPFLAGS="$CPPFLAGS"
+    CPPFLAGS="$CPPFLAGS $UTHASH_CFLAGS"
+    AC_CHECK_HEADER([uthash.h], [],
+                    [AC_MSG_ERROR([uthash.h not found on the system])])
+    CPPFLAGS="$save_CPPFLAGS"
+fi
+AC_SUBST([UTHASH_CFLAGS])
+
 # Checks flex/bison version
 AC_PATH_PROG([FLEX],[flex])
 AX_PROG_FLEX_VERSION([2.6.0],,AC_MSG_ERROR([GNU flex 2.6+ is required]))
