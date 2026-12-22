@@ -71,3 +71,26 @@ fn python_tests_match_reference_output() {
     std::env::set_current_dir(repo_dir()).expect("Cannot chdir to repository root");
     check_all(&test_list("PYTULIST"));
 }
+
+// A pydef rule that cannot produce a value is an error, not an empty value.
+#[cfg(feature = "python")]
+#[test]
+fn python_failures_are_errors() {
+    std::env::set_current_dir(repo_dir()).expect("Cannot chdir to repository root");
+    let dir = repo_dir().join("tests");
+    let input = fs::read(dir.join("test_python_errors.sql")).expect("Cannot read test_python_errors.sql");
+
+    let tests = test_list("PYFAILLIST");
+    assert!(!tests.is_empty());
+    for name in &tests {
+        let conf = fs::read_to_string(dir.join(format!("{name}.conf")))
+            .unwrap_or_else(|e| panic!("Cannot read {name}.conf: {e}"));
+        let mut config = Parser::new(&conf)
+            .parse()
+            .unwrap_or_else(|e| panic!("Failed to parse {name}.conf: {e}"));
+        let mut output = Vec::new();
+        let result = DumpProcessor::new(&mut config)
+            .and_then(|mut processor| processor.process(&input[..], &mut output));
+        assert!(result.is_err(), "{name}: expected an error");
+    }
+}

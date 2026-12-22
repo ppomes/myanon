@@ -31,6 +31,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <string.h>
 #include <getopt.h>
@@ -91,6 +92,38 @@ static void openssl_hmac_cleanup(void)
 #ifdef HAVE_PYTHON
 static bool pyinitialized = false;
 static PyObject *pModule;
+
+/* A Python rule that cannot produce a value is fatal: going on would write
+ * a dump where the values are silently emptied. Print the pending Python
+ * exception (if any) and the reason, flush what was produced and exit. */
+static void python_failure(const char *fmt, ...)
+    __attribute__((format(printf, 1, 2), noreturn));
+
+static void python_failure(const char *fmt, ...)
+{
+    va_list ap;
+
+    if (PyErr_Occurred())
+    {
+        /* PyErr_Print() would exit with the status carried by SystemExit,
+         * possibly 0: report it like any other failure instead. */
+        if (PyErr_ExceptionMatches(PyExc_SystemExit))
+        {
+            PyErr_Clear();
+            fprintf(stderr, "SystemExit raised by the Python script\n");
+        }
+        else
+        {
+            PyErr_Print();
+        }
+    }
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fputc('\n', stderr);
+    out_flush();
+    exit(EXIT_FAILURE);
+}
 
 static PyObject* get_secret(PyObject* self, PyObject* args) {
     return PyUnicode_DecodeFSDefault(secret);
@@ -725,120 +758,78 @@ anonymized_res_st *anonymize_token(bool quoted, anon_base_st *config, char *toke
             Py_Initialize();
             sys_path = PySys_GetObject("path");
             path = PyUnicode_DecodeFSDefault(pypath);
-            if (PyList_Append(sys_path, path) != 0)
+            if (path == NULL || PyList_Append(sys_path, path) != 0)
             {
-                PyErr_Print();
-                fprintf(stderr, "Failed to add %s to sys.path\n", pypath);
-                Py_DECREF(path);
-                Py_DECREF(sys_path);
+                python_failure("Failed to add %s to sys.path", pypath);
             }
+            Py_DECREF(path);
             pModule = PyImport_ImportModule(pyscript);
             if (pModule == NULL)
             {
-                PyErr_Print();
+                python_failure("Failed to import Python module '%s'", pyscript);
             }
             pyinitialized = true;
         }
 
-        if (pModule != NULL)
+        pFunc = PyObject_GetAttrString(pModule, config->pydef);
+        if (pFunc == NULL || !PyCallable_Check(pFunc))
         {
-            pFunc = PyObject_GetAttrString(pModule, config->pydef);
-            if (pFunc && PyCallable_Check(pFunc))
-            {
-                /* Decode the value with surrogateescape so arbitrary bytes
-                 * (latin1 dumps, binary text) never fail the C->Python
-                 * conversion.  'N' steals the reference to the new object. */
-                PyObject *pValue = PyUnicode_DecodeUTF8(worktoken, worktokenlen, "surrogateescape");
-                if (config->pyargs[0])
-                    pArgs = Py_BuildValue("(Ns)", pValue, config->pyargs);
-                else
-                    pArgs = Py_BuildValue("(N)", pValue);
-                pResult = pArgs ? PyObject_CallObject(pFunc, pArgs) : NULL;
-                Py_XDECREF(pArgs);
+            python_failure("Python function '%s' not found", config->pydef);
+        }
 
-                if (pResult != NULL)
-                {
-                    /* Encode back with surrogateescape so any bytes produced
-                     * (or passed through) restore to their original form. */
-                    char *result = NULL;
-                    Py_ssize_t reslen = 0;
-                    PyObject *resbytes = PyUnicode_Check(pResult)
-                        ? PyUnicode_AsEncodedString(pResult, "utf-8", "surrogateescape")
-                        : NULL;
-                    if (resbytes != NULL)
-                        PyBytes_AsStringAndSize(resbytes, &result, &reslen);
-                    if (result == NULL)
-                    {
-                        PyErr_Print();
-                        Py_XDECREF(resbytes);
-                        Py_DECREF(pResult);
-                        /* Return empty result on encoding error */
-                        res_st = mymalloc(sizeof(anonymized_res_st));
-                        res_st->data = res_st->static_buffer;
-                        res_st->is_large = false;
-                        res_st->len = 0;
-                        res_st->quoting = QUOTE_AS_INPUT;
-                        res_st->data[0] = '\0';
-                        break;
-                    }
-                    int result_len = (int)reslen;
-
-                    /* Allocate based on result size */
-                    if (result_len < sizeof(((anonymized_res_st*)0)->static_buffer)) {
-                        /* Use static buffer */
-                        res_st = mymalloc(sizeof(anonymized_res_st));
-                        res_st->data = res_st->static_buffer;
-                        res_st->is_large = false;
-                    } else {
-                        /* Allocate struct + extra space in one block */
-                        res_st = mymalloc(sizeof(anonymized_res_st) + result_len + 1);
-                        res_st->data = (unsigned char*)(res_st + 1); /* Point after struct */
-                        res_st->is_large = true;
-                    }
-
-                    res_st->len = result_len;
-                    res_st->quoting = QUOTE_AS_INPUT;
-                    memcpy(res_st->data, result, result_len);
-                    res_st->data[result_len] = '\0';
-
-                    Py_DECREF(resbytes);
-                    Py_DECREF(pResult);
-                }
-                else
-                {
-                    PyErr_Print();
-                    /* Return empty result on error */
-                    res_st = mymalloc(sizeof(anonymized_res_st));
-                    res_st->data = res_st->static_buffer;
-                    res_st->is_large = false;
-                    res_st->len = 0;
-                    res_st->quoting = QUOTE_AS_INPUT;
-                    res_st->data[0] = '\0';
-                }
-            }
+        {
+            /* Decode the value with surrogateescape so arbitrary bytes
+             * (latin1 dumps, binary text) never fail the C->Python
+             * conversion.  'N' steals the reference to the new object. */
+            PyObject *pValue = PyUnicode_DecodeUTF8(worktoken, worktokenlen, "surrogateescape");
+            if (config->pyargs[0])
+                pArgs = Py_BuildValue("(Ns)", pValue, config->pyargs);
             else
+                pArgs = Py_BuildValue("(N)", pValue);
+            pResult = pArgs ? PyObject_CallObject(pFunc, pArgs) : NULL;
+            Py_XDECREF(pArgs);
+            if (pResult == NULL)
             {
-                PyErr_Print();
-                /* Return empty result on error */
+                python_failure("Python function '%s' call failed", config->pydef);
+            }
+
+            /* Encode back with surrogateescape so any bytes produced
+             * (or passed through) restore to their original form. */
+            char *result = NULL;
+            Py_ssize_t reslen = 0;
+            PyObject *resbytes = PyUnicode_Check(pResult)
+                ? PyUnicode_AsEncodedString(pResult, "utf-8", "surrogateescape")
+                : NULL;
+            if (resbytes != NULL)
+                PyBytes_AsStringAndSize(resbytes, &result, &reslen);
+            if (result == NULL)
+            {
+                python_failure("Python function '%s' did not return a string", config->pydef);
+            }
+            int result_len = (int)reslen;
+
+            /* Allocate based on result size */
+            if (result_len < sizeof(((anonymized_res_st*)0)->static_buffer)) {
+                /* Use static buffer */
                 res_st = mymalloc(sizeof(anonymized_res_st));
                 res_st->data = res_st->static_buffer;
                 res_st->is_large = false;
-                res_st->len = 0;
-                res_st->quoting = QUOTE_AS_INPUT;
-                res_st->data[0] = '\0';
+            } else {
+                /* Allocate struct + extra space in one block */
+                res_st = mymalloc(sizeof(anonymized_res_st) + result_len + 1);
+                res_st->data = (unsigned char*)(res_st + 1); /* Point after struct */
+                res_st->is_large = true;
             }
-            Py_XDECREF(pFunc);
-        }
-        else
-        {
-            /* No module - return empty result */
-            res_st = mymalloc(sizeof(anonymized_res_st));
-            res_st->data = res_st->static_buffer;
-            res_st->is_large = false;
-            res_st->len = 0;
+
+            res_st->len = result_len;
             res_st->quoting = QUOTE_AS_INPUT;
-            res_st->data[0] = '\0';
+            memcpy(res_st->data, result, result_len);
+            res_st->data[result_len] = '\0';
+
+            Py_DECREF(resbytes);
+            Py_DECREF(pResult);
         }
+        Py_XDECREF(pFunc);
         break;
 
 #endif

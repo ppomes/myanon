@@ -225,6 +225,9 @@ Call a custom Python function for anonymization.
 The function must be defined in the script specified by
 .B pyscript
 and accept a single parameter (the value to anonymize).
+It must return a string: myanon stops with an error if the script cannot be
+imported, if the function does not exist, if it raises an exception or if it
+returns something other than a string.
 Only available when compiled with Python support.
 .TP
 .B truncate

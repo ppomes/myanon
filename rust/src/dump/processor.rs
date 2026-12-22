@@ -866,7 +866,7 @@ impl<'a> DumpProcessor<'a> {
 
         // Python anonymization
         if anon_type == AnonType::Py {
-            let res = self.handle_py_anonymization(raw, field_quoted, table_idx, field_idx);
+            let res = self.handle_py_anonymization(raw, field_quoted, table_idx, field_idx)?;
             let out_quoted = match res.quoting {
                 QuoteMode::ForceTrue => true,
                 QuoteMode::ForceFalse => false,
@@ -962,10 +962,22 @@ impl<'a> DumpProcessor<'a> {
         for (i, (filter, rule_config)) in json_rules.iter().enumerate() {
             if json::json_path_has_wildcards(filter) {
                 if rule_config.anon_type == AnonType::Py {
+                    let mut py_error: Option<String> = None;
                     json::json_transform_path(&mut parsed, filter, &mut |s: &str| {
-                        let res = self.call_pydef(&rule_config.pydef, &rule_config.pyargs, s.as_bytes());
-                        String::from_utf8_lossy(&res).to_string()
+                        if py_error.is_some() {
+                            return String::new();
+                        }
+                        match self.call_pydef(&rule_config.pydef, &rule_config.pyargs, s.as_bytes()) {
+                            Ok(res) => String::from_utf8_lossy(&res).to_string(),
+                            Err(e) => {
+                                py_error.get_or_insert(e);
+                                String::new()
+                            }
+                        }
                     });
+                    if let Some(e) = py_error {
+                        return Err(e);
+                    }
                 } else {
                     json::json_anonymize_path(&mut parsed, filter, rule_config, &self.secret_bytes);
                 }
@@ -979,7 +991,7 @@ impl<'a> DumpProcessor<'a> {
                 let new_value = if rule_config.anon_type == AnonType::Fixed {
                     rule_config.fixed_value.clone()
                 } else if rule_config.anon_type == AnonType::Py {
-                    let res = self.call_pydef(&rule_config.pydef, &rule_config.pyargs, current_value.as_bytes());
+                    let res = self.call_pydef(&rule_config.pydef, &rule_config.pyargs, current_value.as_bytes())?;
                     String::from_utf8_lossy(&res).to_string()
                 } else {
                     let res = anonymize_token(
@@ -1014,7 +1026,7 @@ impl<'a> DumpProcessor<'a> {
         field_quoted: bool,
         table_idx: usize,
         field_idx: usize,
-    ) -> AnonResult {
+    ) -> Result<AnonResult, String> {
         // Strip quotes like anonymize_token does
         let worktoken = if field_quoted {
             remove_quote(raw)
@@ -1022,32 +1034,34 @@ impl<'a> DumpProcessor<'a> {
             raw.to_vec()
         };
         let infos = &self.config.tables[table_idx].fields[field_idx].infos;
-        AnonResult {
-            data: self.call_pydef(&infos.pydef, &infos.pyargs, &worktoken),
+        Ok(AnonResult {
+            data: self.call_pydef(&infos.pydef, &infos.pyargs, &worktoken)?,
             quoting: QuoteMode::AsInput,
-        }
+        })
     }
 
     /// Call a Python anonymization function. Like the C version, an error
-    /// yields an empty value.
-    fn call_pydef(&self, pydef: &str, pyargs: &str, worktoken: &[u8]) -> Vec<u8> {
+    /// is fatal: going on would write a dump with silently emptied values.
+    fn call_pydef(&self, pydef: &str, pyargs: &str, worktoken: &[u8]) -> Result<Vec<u8>, String> {
         #[cfg(feature = "python")]
         {
-            if let Some(ref runner) = self.python_runner {
-                match runner.call(pydef, worktoken, pyargs) {
-                    Ok(result) => return result,
-                    Err(e) => eprintln!("{}", e),
-                }
+            match self.python_runner {
+                Some(ref runner) => runner.call(pydef, worktoken, pyargs),
+                None => Err(format!(
+                    "Python function '{}' cannot be called: no pyscript in config",
+                    pydef
+                )),
             }
         }
 
         #[cfg(not(feature = "python"))]
         {
-            let _ = (pydef, pyargs, worktoken);
-            eprintln!("Python support not compiled in, cannot use pydef");
+            let _ = (pyargs, worktoken);
+            Err(format!(
+                "Python support not compiled in, cannot use pydef '{}'",
+                pydef
+            ))
         }
-
-        Vec::new()
     }
 
     fn handle_separated_values<W: Write>(

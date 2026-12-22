@@ -193,6 +193,11 @@ def fake_text(value, params=None):
     ...
 ```
 
+A `pydef` function must return a string. myanon stops with an error message
+and a non-zero exit status if the script cannot be imported, if the function
+does not exist, if it raises an exception, or if it returns something other
+than a string.
+
 ## Docker build / run
 
 ### tl;dr:
