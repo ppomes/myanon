@@ -7,3 +7,7 @@ def raises(value):
 
 def not_a_string(value):
     return None
+
+
+def exits(value):
+    raise SystemExit(0)

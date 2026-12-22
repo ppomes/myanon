@@ -14,7 +14,7 @@ TULIST = test1 test1-insert-ignore null-example appendkey prependkey issue29 iss
 PYTULIST = test_python test_large_python test_large_python_2 test_row_context test_pyargs test_latin1 test_pydef_json_long test_pydef_json_paths
 # Python tests that must fail: a pydef rule that cannot produce a value stops
 # myanon with exit status 1. They all read tests/test_python_errors.sql.
-PYFAILLIST = test_python_error_raise test_python_error_not_string test_python_error_no_function test_python_error_no_module
+PYFAILLIST = test_python_error_raise test_python_error_not_string test_python_error_no_function test_python_error_no_module test_python_error_system_exit
 PYTHON_SUPPORT = @PYTHON_SUPPORT@
 
 check: all

@@ -104,7 +104,19 @@ static void python_failure(const char *fmt, ...)
     va_list ap;
 
     if (PyErr_Occurred())
-        PyErr_Print();
+    {
+        /* PyErr_Print() would exit with the status carried by SystemExit,
+         * possibly 0: report it like any other failure instead. */
+        if (PyErr_ExceptionMatches(PyExc_SystemExit))
+        {
+            PyErr_Clear();
+            fprintf(stderr, "SystemExit raised by the Python script\n");
+        }
+        else
+        {
+            PyErr_Print();
+        }
+    }
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);

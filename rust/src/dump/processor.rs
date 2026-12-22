@@ -964,6 +964,9 @@ impl<'a> DumpProcessor<'a> {
                 if rule_config.anon_type == AnonType::Py {
                     let mut py_error: Option<String> = None;
                     json::json_transform_path(&mut parsed, filter, &mut |s: &str| {
+                        if py_error.is_some() {
+                            return String::new();
+                        }
                         match self.call_pydef(&rule_config.pydef, &rule_config.pyargs, s.as_bytes()) {
                             Ok(res) => String::from_utf8_lossy(&res).to_string(),
                             Err(e) => {

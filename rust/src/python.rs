@@ -12,6 +12,16 @@ fn bytes_to_pystr<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyAn
 
 /// Encode a Python `str` back to raw bytes with surrogateescape, restoring any
 /// non-UTF-8 bytes the value carried in.
+/// Print a Python exception. `PyErr::print` would exit with the status
+/// carried by `SystemExit`, possibly 0: report it like any other failure.
+fn print_error(py: Python<'_>, e: &PyErr) {
+    if e.is_instance_of::<pyo3::exceptions::PySystemExit>(py) {
+        eprintln!("SystemExit raised by the Python script");
+    } else {
+        e.print(py);
+    }
+}
+
 fn pystr_to_bytes(obj: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
     let s = obj.cast::<PyString>()?;
     let encoded = s.call_method1("encode", ("utf-8", "surrogateescape"))?;
@@ -107,39 +117,39 @@ def escape_sql_string(s):
                 modname_c,
             )
             .map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to create myanon_utils module".to_string()
             })?;
 
             // Register in sys.modules
             let sys = py.import("sys").map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to import sys".to_string()
             })?;
             let modules = sys.getattr("modules").map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to get sys.modules".to_string()
             })?;
             modules
                 .set_item("myanon_utils", &utils_module)
                 .map_err(|e| {
-                    e.print(py);
+                    print_error(py, &e);
                     "Failed to register myanon_utils in sys.modules".to_string()
                 })?;
 
             // Add pypath to sys.path
             let sys_path = sys.getattr("path").map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to get sys.path".to_string()
             })?;
             sys_path.call_method1("insert", (0, &abs_pypath)).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 format!("Failed to add {} to sys.path", abs_pypath)
             })?;
 
             // Import user's script module
             let module = py.import(pyscript).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 format!("Failed to import Python module '{}'", pyscript)
             })?;
 
@@ -159,20 +169,20 @@ def escape_sql_string(s):
             let dict = PyDict::new(py);
             for (k, v) in row {
                 let value = bytes_to_pystr(py, v).map_err(|e| {
-                    e.print(py);
+                    print_error(py, &e);
                     "Failed to decode row value".to_string()
                 })?;
                 dict.set_item(k, value).map_err(|e| {
-                    e.print(py);
+                    print_error(py, &e);
                     "Failed to set row item".to_string()
                 })?;
             }
             utils.setattr("_current_row", dict).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to publish _current_row".to_string()
             })?;
             utils.setattr("_current_table", table).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to publish _current_table".to_string()
             })?;
             Ok(())
@@ -186,11 +196,11 @@ def escape_sql_string(s):
         Python::attach(|py| {
             let module = self.module.bind(py);
             let func = module.getattr(func_name).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 format!("Python function '{}' not found", func_name)
             })?;
             let value = bytes_to_pystr(py, value).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 "Failed to decode value".to_string()
             })?;
             let result = if params.is_empty() {
@@ -199,11 +209,11 @@ def escape_sql_string(s):
                 func.call1((value, params))
             }
             .map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 format!("Python function '{}' call failed", func_name)
             })?;
             pystr_to_bytes(&result).map_err(|e| {
-                e.print(py);
+                print_error(py, &e);
                 format!(
                     "Python function '{}' did not return a string",
                     func_name
