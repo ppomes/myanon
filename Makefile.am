@@ -12,6 +12,9 @@ EXTRA_DIST = $(top_srcdir)/uthash/uthash.h \
 
 TULIST = test1 test1-insert-ignore null-example appendkey prependkey issue29 issue52 issue55 issue_semicolon_truncate test_substring appendindex prependindex test_regex complex test_json_hyphen_path test_long_table_name test_json_long_values test_json_utf8 test_insert_ignore_mysql9 test_insert_ignore_mariadb test_insert_delayed_mariadb test_insert_delayed_ignore_mariadb test_mariadb_no_create_options test_mariadb_split_insert test_default_truncate test_keep test_truncate_multiline test_regex_alternation
 PYTULIST = test_python test_large_python test_large_python_2 test_row_context test_pyargs test_latin1 test_pydef_json_long test_pydef_json_paths
+# Python tests that must fail: a pydef rule that cannot produce a value stops
+# myanon with exit status 1. They all read tests/test_python_errors.sql.
+PYFAILLIST = test_python_error_raise test_python_error_not_string test_python_error_no_function test_python_error_no_module
 PYTHON_SUPPORT = @PYTHON_SUPPORT@
 
 check: all
@@ -29,6 +32,15 @@ check: all
 		for ut in $(PYTULIST); do \
 			main/myanon -f tests/$${ut}.conf < tests/$${ut}.sql | diff tests/$${ut}_anon.sql - > /dev/null; \
 			if [ $$? -eq 0 ]; then \
+				echo "Test $${ut} OK" >&2; \
+			else \
+				echo "Test $${ut} FAILED" >&2; \
+				rc=1; \
+			fi \
+		done; \
+		for ut in $(PYFAILLIST); do \
+			main/myanon -f tests/$${ut}.conf < tests/test_python_errors.sql > /dev/null 2>&1; \
+			if [ $$? -eq 1 ]; then \
 				echo "Test $${ut} OK" >&2; \
 			else \
 				echo "Test $${ut} FAILED" >&2; \
