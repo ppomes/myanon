@@ -45,7 +45,7 @@ Referential integrity is preserved: if `bob.johnson@corp.com` appears in another
 
 | Rule | Description |
 |------|-------------|
-| `texthash N` | Hash text value to N hex chars (up to 32) |
+| `texthash N` | Hash text value to N lowercase letters (up to 32) |
 | `inthash N` | Hash integer value to N digits (up to 32) |
 | `emailhash 'domain' N` | Hash email, N chars total, with given domain |
 | `fixed 'value'` | Replace with a constant (supports `quoted`/`unquoted` modifiers) |
